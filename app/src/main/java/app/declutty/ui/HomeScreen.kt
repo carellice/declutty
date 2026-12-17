@@ -92,9 +92,9 @@ fun HomeScreen(
         item { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars)) }
         item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (Metro.on) MetroAppTitle("Declutty", Modifier.weight(1f).reveal(0))
+                if (Metro.on) MetroAppTitle("D Clutty", Modifier.weight(1f).reveal(0))
                 else if (Nd.on) Text("DECLUTTY", Modifier.weight(1f).reveal(0), style = MaterialTheme.typography.labelLarge, color = DF.Muted)
-                else Text("Declutty", Modifier.weight(1f).reveal(0), style = MaterialTheme.typography.titleLarge, color = DF.Primary)
+                else Text("D Clutty", Modifier.weight(1f).reveal(0), style = MaterialTheme.typography.titleLarge, color = DF.Primary)
                 RoundIconButton(if (Nd.on) Icons.Outlined.Settings else Icons.Rounded.Settings, "Impostazioni", onClick = openSettings)
             }
         }
@@ -108,7 +108,7 @@ fun HomeScreen(
                         Icon(Icons.Rounded.SystemUpdate, null, tint = DF.Primary, modifier = Modifier.size(26.dp))
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Declutty ${info?.version.orEmpty()} è disponibile", style = MaterialTheme.typography.titleMedium, color = DF.Text)
+                            Text("D Clutty ${info?.version.orEmpty()} è disponibile", style = MaterialTheme.typography.titleMedium, color = DF.Text)
                             Text("Tocca per aggiornare", style = MaterialTheme.typography.bodySmall, color = DF.Muted)
                         }
                         Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = DF.Primary)

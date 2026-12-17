@@ -70,16 +70,16 @@ fun SettingsScreen(vm: MainViewModel, onHidden: () -> Unit, onPhotos: () -> Unit
         item {
             Column(Modifier.padding(top = 12.dp)) {
                 RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro", Modifier.padding(start = 20.dp, bottom = 12.dp), onClick = onBack)
-                ScreenHeader("Impostazioni", "Declutty ${BuildConfig.VERSION_NAME}")
+                ScreenHeader("Impostazioni", "D Clutty ${BuildConfig.VERSION_NAME}")
                 Spacer(Modifier.height(20.dp))
             }
         }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).reveal(0), verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.mipmap.ic_launcher_foreground), null, Modifier.size(72.dp).clip(rounded(20.dp)).background(if (Metro.on) DF.Primary else DF.SurfaceHigh))
+                Image(painterResource(R.drawable.ic_launcher_art), null, Modifier.size(72.dp).clip(rounded(20.dp)).background(if (Metro.on) DF.Primary else DF.SurfaceHigh))
                 Spacer(Modifier.width(16.dp))
                 Column {
-                    Text("Declutty", style = MaterialTheme.typography.headlineMedium, color = DF.Text)
+                    Text("D Clutty", style = MaterialTheme.typography.headlineMedium, color = DF.Text)
                     Text("Decluttering digitale per Android", style = MaterialTheme.typography.bodyMedium, color = DF.Muted)
                 }
             }
@@ -204,11 +204,11 @@ fun HiddenScreen(vm: MainViewModel, onBack: () -> Unit) {
         item {
             Column(Modifier.padding(top = 12.dp)) {
                 RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro", Modifier.padding(start = 20.dp, bottom = 12.dp), onClick = onBack)
-                ScreenHeader("App nascoste", "Non compaiono in Declutty, ma sono installate")
+                ScreenHeader("App nascoste", "Non compaiono in D Clutty, ma sono installate")
                 Spacer(Modifier.height(12.dp))
             }
         }
-        if (hidden.isEmpty()) item { EmptyState("Nessuna app nascosta", "Tieni premuta un'app e scegli \"Nascondi da Declutty\".") }
+        if (hidden.isEmpty()) item { EmptyState("Nessuna app nascosta", "Tieni premuta un'app e scegli \"Nascondi da D Clutty\".") }
         itemsIndexed(hidden, key = { _, a -> a.pkg }) { i, app ->
             Row(
                 Modifier.animateItem().reveal(i).fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),

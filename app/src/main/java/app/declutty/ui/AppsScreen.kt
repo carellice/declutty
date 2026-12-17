@@ -203,7 +203,7 @@ private fun AppListScreen(
 
     if (confirmHide) ConfirmDialog(
         "Nascondere ${plural(live.size, "app", "app")}?",
-        "Non compariranno più in Declutty, ma restano installate sul telefono. Le ritrovi in Impostazioni → App nascoste.",
+        "Non compariranno più in D Clutty, ma restano installate sul telefono. Le ritrovi in Impostazioni → App nascoste.",
         "Nascondi", onDismiss = { confirmHide = false },
     ) { vm.hide(live); selected = emptySet() }
 
@@ -412,7 +412,7 @@ private fun AppActionsSheet(vm: MainViewModel, context: Context, app: AppItem, o
         vm.apps.launchIntent(app.pkg)?.let { SheetOption(Icons.Rounded.OpenInNew, "Apri", index = 0) { go(it) } }
         SheetOption(Icons.Rounded.Info, "Informazioni app", index = 1) { go(vm.apps.detailsIntent(app.pkg)) }
         SheetOption(Icons.AutoMirrored.Rounded.DriveFileMove, "Sposta in un'altra categoria", index = 2) { onDismiss(); onMove() }
-        SheetOption(Icons.Rounded.VisibilityOff, "Nascondi da Declutty", index = 3) { onDismiss(); vm.hide(setOf(app.pkg)) }
+        SheetOption(Icons.Rounded.VisibilityOff, "Nascondi da D Clutty", index = 3) { onDismiss(); vm.hide(setOf(app.pkg)) }
         SheetOption(Icons.Rounded.DeleteSweep, "Disinstalla", tint = DF.Error, index = 4) { onDismiss(); vm.startUninstall(listOf(app)) }
     }
 }

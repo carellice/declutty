@@ -843,7 +843,7 @@ fun PhotoSettingsScreen(p: PhotoCleaner, onBack: () -> Unit) {
         item {
             SettingsCard("Dati", 4) {
                 Text("Memoria dell'analisi", style = MaterialTheme.typography.titleMedium, color = DF.Text)
-                Text("Declutty ricorda le foto già analizzate per rendere più rapide le scansioni successive.", style = MaterialTheme.typography.bodySmall, color = DF.Muted)
+                Text("D Clutty ricorda le foto già analizzate per rendere più rapide le scansioni successive.", style = MaterialTheme.typography.bodySmall, color = DF.Muted)
                 Spacer(Modifier.height(12.dp))
                 MintButton("Svuota memoria", null, filled = false) { p.clearCache() }
             }

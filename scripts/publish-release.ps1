@@ -66,18 +66,18 @@ try {
     Run 'git' @('add', '-A')
     Run 'git' @('commit', '-m', "Release $tag")
     $committed = $true
-    Run 'git' @('tag', '-a', $tag, '-m', "Declutty $name")
+    Run 'git' @('tag', '-a', $tag, '-m', "D Clutty $name")
     Run 'git' @('push', '--atomic', 'origin', 'main', $tag)
 
     Step 'Pubblico la release'
     $changes = if ($previousTag) { & git log "$previousTag..HEAD~1" --pretty=format:'- %s' --no-merges } else { @() }
     $changes = @($changes | Where-Object { $_ -and $_ -notmatch '^- Release v' })
-    $notes = "## Declutty $name`n`n"
+    $notes = "## D Clutty $name`n`n"
     if ($changes.Count) { $notes += "### Novita`n" + ($changes -join "`n") + "`n`n" }
     $notes += "Scarica **Declutty-$tag.apk** e installalo, oppure aggiorna da **Impostazioni > Aggiornamenti** dentro l'app.`n`nAndroid 8.0 o successivo."
     $notesPath = Join-Path $outDir "notes-$tag.md"
     [IO.File]::WriteAllText($notesPath, $notes, $utf8)
-    Run 'gh' @('release', 'create', $tag, $apkOut, '--repo', $repository, '--title', "Declutty $name", '--notes-file', $notesPath, '--verify-tag', '--latest')
+    Run 'gh' @('release', 'create', $tag, $apkOut, '--repo', $repository, '--title', "D Clutty $name", '--notes-file', $notesPath, '--verify-tag', '--latest')
     Write-Host "`nPubblicato: https://github.com/$repository/releases/tag/$tag" -ForegroundColor Green
 } catch {
     if (-not $committed -and $null -ne $versionBefore) {
