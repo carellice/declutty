@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,8 +23,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +40,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Apps
@@ -49,6 +53,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Headphones
@@ -59,37 +64,42 @@ import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.geometry.isSpecified
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -98,22 +108,11 @@ import app.declutty.data.Category
 import app.declutty.ui.theme.DF
 import app.declutty.ui.theme.DisplayFont
 import app.declutty.ui.theme.Motion
-import app.declutty.ui.theme.Skeu
-import app.declutty.ui.theme.Metro
-import app.declutty.ui.theme.Nd
-import app.declutty.ui.theme.Dueffe
-import app.declutty.ui.theme.NdColor
-import app.declutty.ui.theme.MonoFont
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
 import java.util.Locale
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 // ---------- Movimento ----------
 
@@ -121,62 +120,33 @@ import kotlin.math.sin
 fun Modifier.pressScale(pressedScale: Float = 0.95f, onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier = composed {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    if (Metro.on) return@composed tilt(source, pressed).combinedClickable(interactionSource = source, indication = null, onLongClick = onLongClick, onClick = onClick)
-    if (Nd.on) {
-        // Nothing: percussivo, non fluido. Si spegne un attimo e dà un tick aptico, niente molla.
-        val haptic = LocalHapticFeedback.current
-        val a by animateFloatAsState(if (pressed) 0.5f else 1f, tween(if (pressed) 60 else 180, easing = Motion.Nd), label = "ndPress")
-        return@composed graphicsLayer { alpha = a }.combinedClickable(
-            interactionSource = source, indication = null,
-            onLongClick = onLongClick?.let { l -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); l() } },
-            onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() },
-        )
-    }
     val scale by animateFloatAsState(
         if (pressed) pressedScale else 1f,
         spring(dampingRatio = if (pressed) 1f else 0.42f, stiffness = if (pressed) 900f else 380f),
         label = "press",
     )
     graphicsLayer { scaleX = scale; scaleY = scale }
-        .combinedClickable(interactionSource = source, indication = null, onLongClick = onLongClick, onClick = onClick)
+        .combinedClickable(interactionSource = source, indication = null, role = Role.Button, onLongClick = onLongClick, onClick = onClick)
 }
 
-/** Tilt di Windows Phone: l'elemento si inclina verso il punto toccato, come se affondasse sotto il dito. */
-private fun Modifier.tilt(source: MutableInteractionSource, pressed: Boolean): Modifier = composed {
-    var at by remember { mutableStateOf(Offset.Unspecified) }
-    LaunchedEffect(source) { source.interactions.collect { if (it is PressInteraction.Press) at = it.pressPosition } }
-    val k by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 90 else 180), label = "tilt")
-    graphicsLayer {
-        val dx = if (at.isSpecified && size.width > 0f) (at.x / size.width - 0.5f) * 2f else 0f
-        val dy = if (at.isSpecified && size.height > 0f) (at.y / size.height - 0.5f) * 2f else 0f
-        // Più il tocco è lontano dal centro, più si inclina; al centro affonda e basta. Le righe larghe si inclinano meno.
-        val deg = 10f * 160f / maxOf(160f, size.width / density)
-        rotationY = -dx * deg * k
-        rotationX = dy * deg * k
-        val s = 1f - 0.035f * k * (1f - 0.5f * maxOf(abs(dx), abs(dy)))
-        scaleX = s; scaleY = s
-        cameraDistance = 10f * density
-    }
-}
-
-/** Entrata a cascata: dissolvenza, salita e leggero zoom con ritardo per indice. In Metro: turnstile feather. */
-fun Modifier.reveal(index: Int, step: Long = 45): Modifier = composed {
-    val p = remember { Animatable(0f) }
+/**
+ * Entrata a cascata: dissolvenza, salita e leggero zoom con ritardo per indice, fino al decimo elemento.
+ * Gli altri entrano subito e ciò che è già entrato non si rianima: scorrendo un elenco lungo le righe non restano vuote.
+ */
+fun Modifier.reveal(index: Int, step: Long = 55): Modifier = composed {
+    val still = animationsDisabled()
+    var shown by rememberSaveable { mutableStateOf(still) }
+    val p = remember { Animatable(if (shown) 1f else 0f) }
     LaunchedEffect(Unit) {
-        delay(index.coerceAtMost(12) * step)
-        p.animateTo(1f, if (Nd.on) tween(300, easing = Motion.Nd) else tween(if (Metro.on) 420 else 560, easing = Motion.Letter))
-    }
-    if (Nd.on) return@composed graphicsLayer { alpha = p.value } // Nothing: dissolvenza, niente scivolamenti
-    if (Metro.on) return@composed graphicsLayer {
-        alpha = p.value
-        rotationY = (1f - p.value) * -70f
-        transformOrigin = TransformOrigin(0f, 0.5f)
-        cameraDistance = 12f * density
+        if (shown) return@LaunchedEffect
+        shown = true
+        if (index <= 10) delay(index * step)
+        p.animateTo(1f, tween(620, easing = Motion.Letter))
     }
     graphicsLayer {
         alpha = p.value
-        translationY = (1f - p.value) * 36.dp.toPx()
-        val s = 0.95f + 0.05f * p.value
+        translationY = (1f - p.value) * 42.dp.toPx()
+        val s = 0.94f + 0.06f * p.value
         scaleX = s; scaleY = s
     }
 }
@@ -185,55 +155,35 @@ fun Modifier.reveal(index: Int, step: Long = 45): Modifier = composed {
 fun Modifier.shimmer(): Modifier = composed {
     val t = rememberInfiniteTransition(label = "shimmer")
     val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "x")
-    if (Nd.on) return@composed drawBehind { drawRect(DF.SurfaceHigh) } // Nothing: niente skeleton che luccicano
     drawBehind {
         val w = size.width
         drawRect(Brush.linearGradient(listOf(DF.SurfaceHigh, DF.SurfaceHigher, DF.SurfaceHigh), start = Offset(w * x - w, 0f), end = Offset(w * x, size.height)))
     }
 }
 
-/** Fondale vivo: nebulose menta che derivano lentamente e pulviscolo che sale. */
+/** Alone nel colore dato che respira lentamente dietro un elemento decorativo. */
 @Composable
-fun AuroraBackground(modifier: Modifier = Modifier) {
-    if (Skeu.on) return LeatherDesk(modifier)
-    if (Metro.on) return Box(modifier.fillMaxSize().background(DF.Bg))
-    if (Nd.on) return DotGrid(modifier)
-    val t = rememberInfiniteTransition(label = "aurora")
-    val gold = Dueffe.on
-    // Dueffe: nebulose oro e ambra (alfa 12–22%), deriva in 32s, 34 granelli di pulviscolo avorio.
-    val tints = if (gold) listOf(Color(0x38FFD84D), Color(0x2EFFB800), Color(0x1FFFF0AD)) else listOf(Color(0x305CF2B8), Color(0x1F3DD6F5), Color(0x1A1FD3A0))
-    val a by t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(if (gold) 32_000 else 36_000, easing = LinearEasing)), label = "a")
-    Canvas(modifier.fillMaxSize()) {
-        drawRect(DF.Bg)
-        val w = size.width
-        val h = size.height
-        fun blob(c: Offset, r: Float, color: Color) = drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), c, r), r, c)
-        blob(Offset(w * (0.15f + 0.15f * cos(a)), h * 0.05f + 60f * sin(a * 2)), w * 0.95f, tints[0])
-        blob(Offset(w * (0.95f + 0.08f * sin(a)), h * (0.42f + 0.05f * cos(a))), w * 0.7f, tints[1])
-        blob(Offset(w * (0.3f + 0.2f * sin(a + 1.3f)), h * (0.95f + 0.03f * sin(a * 3))), w * 1.05f, tints[2])
-        val phase = a / (2 * PI).toFloat()
-        for (i in 0 until if (gold) 34 else 28) {
-            val sx = seed(i * 3 + 1); val sy = seed(i * 7 + 2); val sp = 0.35f + seed(i * 11 + 3)
-            val y = ((sy - phase * sp) % 1f + 1f) % 1f
-            val tw = 0.5f + 0.5f * sin(a * 6 * sp + sx * 20)
-            drawCircle(DF.Secondary.copy(alpha = 0.06f + 0.22f * tw * (1f - y * 0.6f)), (0.6f + seed(i * 5 + 4) * 1.6f) * density, Offset(sx * w, y * h))
-        }
+fun Modifier.breathingGlow(color: Color = DF.PrimaryStrong): Modifier {
+    val t = rememberInfiniteTransition(label = "breath")
+    val b by t.animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = Motion.Standard), RepeatMode.Reverse), label = "b")
+    return drawBehind {
+        val r = size.minDimension * (0.95f + 0.2f * b)
+        drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.2f + 0.12f * b), Color.Transparent), center, r), r)
     }
 }
 
-/** Scrivania in pelle: texture vera, luce calda dall'alto e vignettatura ai bordi. */
-@Composable
-private fun LeatherDesk(modifier: Modifier) {
-    Box(modifier.fillMaxSize().leatherTexture(DF.Bg, 0.2f).drawBehind {
-        val w = size.width; val h = size.height
-        drawRect(Brush.radialGradient(listOf(Color(0x33FFD9A0), Color.Transparent), Offset(w * 0.5f, h * 0.08f), w * 0.9f))
-        drawRect(Brush.radialGradient(0.55f to Color.Transparent, 1f to Color(0xAA000000), center = Offset(w / 2, h / 2), radius = maxOf(w, h) * 0.75f))
-    })
-}
-
-private fun seed(i: Int): Float = ((sin(i * 12.9898) * 43758.5453) % 1.0).let { abs(it) }.toFloat()
-
 // ---------- Elementi di base ----------
+
+private val gold = Brush.linearGradient(listOf(DF.Primary, DF.PrimaryStrong))
+
+/** Una riga che si rimpicciolisce finché entra, invece di essere tagliata: etichette di tasti e schede. */
+@Composable
+fun FitText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    Text(
+        text, modifier, color = color, style = style, maxLines = 1, softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+    )
+}
 
 @Composable
 fun DfChip(text: String, selected: Boolean, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
@@ -241,161 +191,238 @@ fun DfChip(text: String, selected: Boolean, modifier: Modifier = Modifier, icon:
     val fg by animateColorAsState(if (selected) DF.OnPrimary else DF.Text, tween(260), label = "chipFg")
     val border by animateColorAsState(if (selected) DF.Primary else DF.Line, tween(260), label = "chipBorder")
     Row(
-        modifier.pressScale(0.92f, onClick = onClick)
-            .then(if (Nd.on) Modifier.clip(CircleShape).background(if (selected) NdColor.Display else Color.Transparent).border(1.dp, if (selected) NdColor.Display else DF.LineStrong, CircleShape)
-            else if (Metro.on) Modifier.background(bg).border(2.dp, if (selected) DF.Primary else DF.Muted, RectangleShape) else if (!Skeu.on) Modifier.clip(CircleShape).background(bg).border(1.dp, border, CircleShape) else if (selected) Modifier.gel(CircleShape, DF.PrimaryStrong) else Modifier.leatherPanel(CircleShape, DF.SurfaceHigh, stitched = false, depth = 2.dp))
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier.semantics { this.selected = selected }.pressScale(0.92f, onClick = onClick).height(40.dp).clip(CircleShape).background(bg).border(1.dp, border, CircleShape).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp))
-        Text(text.caps(), style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
     }
 }
 
+/** Tasto: pieno con il gradiente dell'[accent] verso l'oro forte, oppure superficie con linea forte. [dense] per righe e barre. */
 @Composable
-fun MintButton(
+fun GoldButton(
     text: String,
     icon: ImageVector?,
     modifier: Modifier = Modifier,
     filled: Boolean = true,
-    danger: Boolean = false,
+    accent: Color = DF.Primary,
+    dense: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val shape = if (Nd.on) CircleShape else rounded(18.dp)
-    val accent = if (danger) DF.Error else DF.Primary
+    val shape = RoundedCornerShape(if (dense) 14.dp else 18.dp)
     Row(
         modifier.pressScale(0.95f, onClick = onClick).clip(shape)
             .then(
-                if (Nd.on) { if (danger) Modifier.border(1.dp, NdColor.Accent, shape) else if (filled) Modifier.background(NdColor.Display) else Modifier.border(1.dp, DF.LineStrong, shape) }
-                else if (Metro.on) { if (filled) Modifier.background(accent) else Modifier.border(2.dp, DF.Text, shape) }
-                else if (Skeu.on) { if (filled) Modifier.gel(shape, if (danger) Color(0xFFB8402E) else DF.PrimaryStrong) else Modifier.leatherPanel(shape, DF.SurfaceHigh, stitched = false, depth = 2.5.dp) }
-                else if (filled) Modifier.background(Brush.linearGradient(listOf(accent, if (danger) Color(0xFFFF6B5B) else DF.PrimaryStrong)))
+                if (filled) Modifier.background(Brush.linearGradient(listOf(accent, lerp(accent, DF.PrimaryStrong, 0.35f))))
                 else Modifier.background(DF.Surface).border(1.dp, DF.LineStrong, shape),
             )
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = if (dense) 14.dp else 18.dp, vertical = if (dense) 11.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        val fg = if (Nd.on && danger) NdColor.Accent else if (filled) DF.OnPrimary else DF.Text // skeu: OnPrimary è bianco, leggibile sul gel scuro
+        val fg = if (filled) DF.OnPrimary else DF.Text
         if (icon != null) {
-            Icon(icon, null, tint = fg, modifier = Modifier.size(19.dp))
-            Spacer(Modifier.width(8.dp))
+            Icon(icon, null, tint = fg, modifier = Modifier.size(if (dense) 18.dp else 20.dp))
+            Spacer(Modifier.width(if (dense) 6.dp else 8.dp))
         }
-        Text(text.caps(), style = if (Nd.on) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp), color = fg, maxLines = 1)
+        FitText(text, MaterialTheme.typography.labelLarge.copy(fontSize = if (dense) 14.sp else 15.sp), fg)
     }
 }
 
 @Composable
 fun CardSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = rounded(26.dp),
+    shape: Shape = RoundedCornerShape(26.dp),
     padding: PaddingValues = PaddingValues(18.dp),
     content: @Composable () -> Unit,
 ) {
-    Box(
-        (if (Nd.on) modifier.clip(shape).background(DF.Surface).border(1.dp, DF.Line, shape)
-        else if (Metro.on) modifier.background(DF.Surface) else if (Skeu.on) modifier.leatherPanel(shape) else modifier.clip(shape).background(Brush.verticalGradient(listOf(DF.SurfaceHigh, DF.Surface))).border(1.dp, DF.Line, shape))
-            .padding(padding),
-    ) { content() }
+    Box(modifier.clip(shape).background(Brush.verticalGradient(listOf(DF.SurfaceHigh, DF.Surface))).border(1.dp, DF.Line, shape).padding(padding)) { content() }
+}
+
+/** Riga di un elenco che si può selezionare: tinta al 14% e bordo al 32% dell'[accent]. */
+@Composable
+fun Modifier.rowSelection(selected: Boolean, accent: Color = DF.Primary): Modifier {
+    val bg by animateColorAsState(accent.copy(alpha = if (selected) 0.14f else 0f), tween(240), label = "rowBg")
+    val border by animateColorAsState(accent.copy(alpha = if (selected) 0.32f else 0f), tween(240), label = "rowBorder")
+    val shape = RoundedCornerShape(22.dp)
+    return semantics { this.selected = selected }.clip(shape).background(bg).border(1.dp, border, shape)
 }
 
 @Composable
 fun Pill(text: String, modifier: Modifier = Modifier, color: Color = DF.Primary) {
     Text(
-        text.caps(),
-        (if (Nd.on) modifier.clip(CircleShape).border(1.dp, color.copy(alpha = 0.5f), CircleShape)
-        else if (Metro.on) modifier.background(color.copy(alpha = 0.2f)) else if (Skeu.on) modifier.inset(CircleShape, Color.Black.copy(alpha = 0.35f)) else modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).border(1.dp, color.copy(alpha = 0.32f), CircleShape))
-            .padding(horizontal = 9.dp, vertical = 3.dp),
+        text,
+        modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).border(1.dp, color.copy(alpha = 0.32f), CircleShape).padding(horizontal = 9.dp, vertical = 3.dp),
         style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 
-/** Titolo grande della schermata con riga secondaria animata. */
+/** Icona in uno squircle tinto del suo colore. */
 @Composable
-fun ScreenHeader(title: String, subtitle: String, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
+fun IconBadge(icon: ImageVector, color: Color = DF.Primary, size: Dp = 40.dp) {
+    val shape = RoundedCornerShape(size * 0.27f)
+    Box(
+        Modifier.size(size).clip(shape).background(color.copy(alpha = 0.14f)).border(1.dp, color.copy(alpha = 0.32f), shape),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = color, modifier = Modifier.size(size * 0.52f)) }
+}
+
+/** Anello d'oro che si riempie fino a [progress] (0..1). */
+@Composable
+fun GoldRing(progress: () -> Float, stroke: Dp, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = stroke.toPx()
+        // Il tratto sta dentro i bordi: metà spessore di margine per lato.
+        val box = Size(size.width - w, size.height - w)
+        val at = Offset(w / 2, w / 2)
+        drawArc(DF.SurfaceHigher, 0f, 360f, false, at, box, style = Stroke(w))
+        drawArc(
+            Brush.sweepGradient(listOf(DF.PrimaryStrong, DF.Primary, DF.Secondary, DF.PrimaryStrong)), -90f, 360f * progress(), false, at, box,
+            style = Stroke(w, cap = StrokeCap.Round),
+        )
+    }
+}
+
+/** Barra di avanzamento sottile con le estremità tonde. */
+@Composable
+fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(DF.SurfaceHigher)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0.02f, 1f)).height(4.dp).clip(CircleShape).background(gold))
+    }
+}
+
+/** Card piccola con un numero che conta. */
+@Composable
+fun StatCard(icon: ImageVector, value: String, label: String, index: Int, modifier: Modifier, onClick: (() -> Unit)? = null) {
+    CardSurface(modifier.reveal(index).then(if (onClick != null) Modifier.pressScale(onClick = onClick) else Modifier), RoundedCornerShape(20.dp), PaddingValues(14.dp)) {
+        Column {
+            IconBadge(icon, size = 36.dp)
+            Spacer(Modifier.height(14.dp))
+            AnimatedNumber(value, MaterialTheme.typography.headlineMedium)
+            FitText(label, MaterialTheme.typography.bodySmall, DF.Muted)
+        }
+    }
+}
+
+/** Titolo della schermata con riga secondaria animata; [onBack] aggiunge il tasto indietro. */
+@Composable
+fun ScreenHeader(title: String, subtitle: String, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, trailing: @Composable (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) {
+            RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro", onClick = onBack)
+            Spacer(Modifier.width(14.dp))
+        }
         Column(Modifier.weight(1f)) {
-            Text(if (Metro.on) title.lowercase() else title, style = MaterialTheme.typography.displayMedium, color = if (Nd.on) NdColor.Display else DF.Text, maxLines = if (Metro.on || Nd.on) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
-            if (Nd.on) Spacer(Modifier.height(6.dp))
-            AnimatedContent(subtitle, transitionSpec = { if (Nd.on) fadeIn(tween(200)) togetherWith fadeOut(tween(120)) else (fadeIn(tween(220)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "sub") {
-                Text(it.caps(), style = if (Nd.on) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium, color = DF.Muted)
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall, color = DF.Text)
+            AnimatedContent(subtitle, transitionSpec = { (fadeIn(tween(220)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(150)) }, label = "sub") {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = DF.Muted)
             }
         }
-        trailing?.invoke()
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            trailing()
+        }
+    }
+}
+
+/** Intestazione di sezione: a destra un'azione oro con la freccia. */
+@Composable
+fun SectionHeader(title: String, subtitle: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 26.dp, bottom = 14.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) {
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, color = DF.Text)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = DF.Muted)
+        }
+        if (action != null) Row(Modifier.pressScale(0.9f, onClick = onAction).padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(action, style = MaterialTheme.typography.labelLarge, color = DF.Primary)
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = DF.Primary, modifier = Modifier.size(16.dp))
+        }
     }
 }
 
 @Composable
 fun RoundIconButton(icon: ImageVector, description: String, modifier: Modifier = Modifier, tint: Color = DF.Text, onClick: () -> Unit) {
     Box(
-        modifier.pressScale(0.88f, onClick = onClick).size(44.dp)
-            .then(if (Nd.on) Modifier.clip(CircleShape).background(DF.Surface).border(1.dp, DF.LineStrong, CircleShape)
-            else if (Metro.on) Modifier.border(2.dp, DF.Text, CircleShape) else if (Skeu.on) Modifier.brass(CircleShape) else Modifier.clip(CircleShape).background(DF.Surface).border(1.dp, DF.Line, CircleShape)),
+        modifier.pressScale(0.88f, onClick = onClick).size(44.dp).clip(CircleShape).background(DF.Surface).border(1.dp, DF.Line, CircleShape),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, description, tint = if (Skeu.on) Color(0xFF3A2610) else tint, modifier = Modifier.size(if (Nd.on) 19.dp else 21.dp)) }
+    ) { Icon(icon, description, tint = tint, modifier = Modifier.size(21.dp)) }
+}
+
+/** Presentazione centrata di una scheda che ha bisogno di un permesso. */
+@Composable
+fun PermissionIntro(icon: ImageVector, lines: List<String>, goldWord: String, text: String, button: String, note: String? = null, onGrant: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 28.dp).padding(bottom = TabBarSpace),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.reveal(0).breathingGlow()) { IconBadge(icon, size = 104.dp) }
+        Spacer(Modifier.height(30.dp))
+        AnimatedHeadline(lines, goldWord, startDelay = 120, align = Alignment.CenterHorizontally)
+        Spacer(Modifier.height(16.dp))
+        Text(text, Modifier.reveal(4), style = MaterialTheme.typography.bodyLarge, color = DF.Muted, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(26.dp))
+        GoldButton(button, icon, Modifier.fillMaxWidth().reveal(6), onClick = onGrant)
+        if (note != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(note, style = MaterialTheme.typography.bodySmall, color = DF.Muted, textAlign = TextAlign.Center)
+        }
+    }
 }
 
 @Composable
 fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
-    val shape = rounded(18.dp)
-    // Metro: casella chiara con testo scuro, come le TextBox di Windows Phone.
-    val text = if (Metro.on) Color.Black else DF.Text
-    val muted = if (Metro.on) Color(0xFF666666) else DF.Muted
+    val shape = RoundedCornerShape(16.dp)
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val border by animateColorAsState(if (focused) DF.Primary else DF.LineStrong, tween(260), label = "searchBorder")
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 20.dp)
-            .then(if (Nd.on) Modifier.drawBehind { drawRect(DF.LineStrong, Offset(0f, size.height - 1.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }
-            else if (Metro.on) Modifier.background(Color(0xFFDDDDDD)) else if (Skeu.on) Modifier.inset(shape) else Modifier.clip(shape).background(DF.Surface).border(1.dp, DF.Line, shape))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(shape).background(DF.Bg).border(1.dp, border, shape).padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.Search, null, tint = muted, modifier = Modifier.size(20.dp))
+        Icon(Icons.Rounded.Search, null, tint = if (focused) DF.Primary else DF.Muted, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
-            val style = if (Nd.on) MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFont, fontSize = 15.sp) else MaterialTheme.typography.bodyLarge
-            if (value.isEmpty()) Text(if (Nd.on) placeholder.uppercase() else placeholder, style = if (Nd.on) MaterialTheme.typography.labelLarge else style, color = if (Nd.on) NdColor.Disabled else muted)
+            if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = DF.Muted)
             BasicTextField(
-                value, onChange, singleLine = true, cursorBrush = SolidColor(if (Nd.on) NdColor.Accent else DF.Primary),
-                textStyle = style.copy(color = text), modifier = Modifier.fillMaxWidth(),
+                value, onChange, singleLine = true, cursorBrush = SolidColor(DF.Primary), interactionSource = source,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = DF.Text), modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (value.isNotEmpty()) Icon(Icons.Rounded.Close, "Cancella", tint = muted, modifier = Modifier.size(20.dp).pressScale(0.8f) { onChange("") })
+        if (value.isNotEmpty()) Icon(Icons.Rounded.Close, "Cancella", tint = DF.Muted, modifier = Modifier.size(20.dp).pressScale(0.8f) { onChange("") })
     }
 }
 
 /** Cerchio di selezione: si riempie con un rimbalzo e disegna la spunta. */
 @Composable
 fun SelectCheck(selected: Boolean, modifier: Modifier = Modifier) {
-    val p by animateFloatAsState(if (selected) 1f else 0f, if (Nd.on) tween(150, easing = Motion.Nd) else spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow), label = "check")
-    Box(modifier.size(26.dp), contentAlignment = Alignment.Center) {
-        if (Nd.on) Box(Modifier.fillMaxSize().clip(CircleShape).border(1.dp, if (selected) NdColor.Display else DF.LineStrong, CircleShape))
-        else if (Metro.on) Box(Modifier.fillMaxSize().border(2.dp, if (selected) DF.Primary else DF.Text, RectangleShape))
-        else if (Skeu.on) Box(Modifier.fillMaxSize().inset(CircleShape, Color.Black.copy(alpha = 0.4f)))
-        else Box(Modifier.fillMaxSize().clip(CircleShape).border(1.6.dp, if (selected) DF.Primary else DF.LineStrong, CircleShape))
+    val p by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow), label = "check")
+    Box(modifier.size(26.dp).border(1.5.dp, DF.LineStrong, CircleShape), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.fillMaxSize().graphicsLayer { scaleX = p; scaleY = p; alpha = p.coerceIn(0f, 1f) }
-                .then(if (Nd.on) Modifier.clip(CircleShape).background(NdColor.Display) else if (Metro.on) Modifier.background(DF.Primary) else if (Skeu.on) Modifier.gel(CircleShape, DF.PrimaryStrong, 1.5.dp) else Modifier.clip(CircleShape).background(Brush.linearGradient(listOf(DF.Primary, DF.PrimaryStrong)))),
+            Modifier.fillMaxSize().graphicsLayer { scaleX = p; scaleY = p; alpha = p.coerceIn(0f, 1f) }.clip(CircleShape).background(gold),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.Check, null, tint = DF.OnPrimary, modifier = Modifier.size(17.dp).graphicsLayer { if (!Nd.on) rotationZ = (1f - p) * -40f }) }
+        ) { Icon(Icons.Rounded.Check, null, tint = DF.OnPrimary, modifier = Modifier.size(17.dp).graphicsLayer { rotationZ = (1f - p) * -40f }) }
     }
 }
 
 /** Numero che scorre in verticale quando cambia. */
 @Composable
-fun AnimatedNumber(text: String, style: androidx.compose.ui.text.TextStyle, color: Color = DF.Text, modifier: Modifier = Modifier) {
+fun AnimatedNumber(text: String, style: TextStyle, color: Color = DF.Text, modifier: Modifier = Modifier) {
     AnimatedContent(
         text, modifier,
-        transitionSpec = { if (Nd.on) fadeIn(tween(150)) togetherWith fadeOut(tween(100)) else (slideInVertically(spring(0.7f, 400f)) { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut()) },
+        transitionSpec = { (slideInVertically(spring(0.7f, 400f)) { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut()) },
         label = "num",
     ) { Text(it, style = style, color = color, maxLines = 1) }
 }
 
 /** Icona di un'app caricata in modo asincrono, con segnaposto luccicante. */
 @Composable
-fun AsyncBitmap(key: String, cached: ImageBitmap?, size: Dp, corner: Dp = size * 0.28f, fallback: String = "", load: suspend () -> ImageBitmap?) {
+fun AsyncBitmap(key: String, cached: ImageBitmap?, size: Dp, corner: Dp = size * 0.27f, fallback: String = "", load: suspend () -> ImageBitmap?) {
     val bitmap by produceState(cached, key) { if (value == null) value = load() }
-    val shape = rounded(corner)
-    Box(Modifier.size(size).clip(shape), contentAlignment = Alignment.Center) {
+    val shape = RoundedCornerShape(corner)
+    Box(Modifier.size(size).clip(shape).background(DF.SurfaceHigh).border(1.dp, DF.Line, shape), contentAlignment = Alignment.Center) {
         val b = bitmap
         if (b != null) Image(b, null, Modifier.fillMaxSize())
         else if (fallback.isNotEmpty()) Monogram(fallback, size)
@@ -407,38 +434,29 @@ fun AsyncBitmap(key: String, cached: ImageBitmap?, size: Dp, corner: Dp = size *
 fun Monogram(name: String, size: Dp) {
     val hue = (abs(name.hashCode()) % 360).toFloat()
     Box(
-        Modifier.fillMaxSize().background(
-            if (Nd.on) SolidColor(DF.SurfaceHigh)
-            else if (Metro.on) SolidColor(MetroPalette[abs(name.hashCode()) % MetroPalette.size])
-            else Brush.linearGradient(listOf(Color.hsv(hue, 0.45f, 0.55f), Color.hsv((hue + 40f) % 360f, 0.6f, 0.25f))),
-        ),
+        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.hsv(hue, 0.55f, 0.55f), Color.hsv((hue + 40f) % 360f, 0.7f, 0.22f)))),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             name.trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "#",
-            fontFamily = if (Nd.on) MonoFont else if (Metro.on) FontFamily.SansSerif else DisplayFont, fontWeight = if (Metro.on) FontWeight.Light else if (Nd.on) FontWeight.Normal else FontWeight.ExtraBold, fontSize = (size.value * 0.44f).sp, color = DF.Text,
+            fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.46f).sp, color = DF.Text,
         )
     }
 }
 
 @Composable
 fun ConfirmDialog(title: String, text: String, confirm: String, danger: Boolean = false, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val shape = RoundedCornerShape(26.dp)
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = if (Nd.on) Modifier.border(1.dp, DF.LineStrong, rounded(16.dp)) else Modifier,
-        containerColor = if (Nd.on) DF.Surface else DF.SurfaceHigh,
+        modifier = Modifier.border(1.dp, DF.LineStrong, shape),
+        containerColor = DF.BgElevated,
         tonalElevation = 0.dp,
-        shape = rounded(28.dp),
+        shape = shape,
         title = { Text(title, style = MaterialTheme.typography.headlineSmall, color = DF.Text) },
         text = { Text(text, style = MaterialTheme.typography.bodyMedium, color = DF.Muted) },
-        confirmButton = {
-            if (Metro.on) MintButton(confirm.lowercase(), null, filled = false) { onDismiss(); onConfirm() }
-            else TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirm.caps(), color = if (danger) DF.Error else DF.Primary, style = MaterialTheme.typography.labelLarge) }
-        },
-        dismissButton = {
-            if (Metro.on) MintButton("annulla", null, filled = false, onClick = onDismiss)
-            else TextButton(onClick = onDismiss) { Text("Annulla".caps(), color = DF.Muted, style = MaterialTheme.typography.labelLarge) }
-        },
+        confirmButton = { GoldButton(confirm, null, accent = if (danger) DF.Error else DF.Primary, dense = true) { onDismiss(); onConfirm() } },
+        dismissButton = { GoldButton("Annulla", null, filled = false, dense = true, onClick = onDismiss) },
     )
 }
 
@@ -464,9 +482,8 @@ fun Category.icon(): ImageVector = when (this) {
     Category.ALTRO -> Icons.Rounded.Apps
 }
 
-/** Ogni categoria ha una tinta sua, sempre chiara e satura come l'accento. */
-// Nothing: monocromo, le categorie si distinguono per icona e posizione, non per colore.
-fun Category.color(): Color = if (Nd.on) DF.Text else if (Metro.on) MetroPalette[ordinal % MetroPalette.size] else Color.hsv(((if (Dueffe.on) 45f else 152f) + ordinal * 360f / Category.entries.size * 7) % 360f, 0.55f, 0.95f)
+/** Ogni categoria ha una tinta sua, chiara e satura come l'oro da cui parte: vale solo dentro la sua scheda. */
+fun Category.color(): Color = Color.hsv((45f + ordinal * 360f / Category.entries.size * 7) % 360f, 0.55f, 0.95f)
 
 // ---------- Formati ----------
 

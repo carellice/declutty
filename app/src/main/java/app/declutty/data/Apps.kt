@@ -6,6 +6,10 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Process
@@ -15,6 +19,7 @@ import android.provider.Settings
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -113,9 +118,19 @@ class AppsRepository(private val context: Context) {
     suspend fun icon(pkg: String): ImageBitmap? {
         icons.get(pkg)?.let { return it }
         return withContext(Dispatchers.IO) {
-            runCatching { pm.getApplicationIcon(pkg).toBitmap(144, 144).asImageBitmap() }.getOrNull()?.also { icons.put(pkg, it) }
+            runCatching { pm.getApplicationIcon(pkg).unmasked(192).asImageBitmap() }.getOrNull()?.also { icons.put(pkg, it) }
         }
     }
 
     fun cachedIcon(pkg: String): ImageBitmap? = icons.get(pkg)
+}
+
+/** Le icone adattive si disegnano senza la maschera del launcher: la sagoma, uguale per tutte, la dà la schermata. */
+private fun Drawable.unmasked(px: Int): Bitmap {
+    if (this !is AdaptiveIconDrawable) return toBitmap(px, px)
+    val bitmap = createBitmap(px, px)
+    val canvas = Canvas(bitmap)
+    val extra = (px * AdaptiveIconDrawable.getExtraInsetFraction()).toInt()
+    listOfNotNull(background, foreground).forEach { it.setBounds(-extra, -extra, px + extra, px + extra); it.draw(canvas) }
+    return bitmap
 }

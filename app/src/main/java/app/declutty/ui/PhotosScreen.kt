@@ -108,9 +108,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -120,11 +118,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -136,16 +132,14 @@ import app.declutty.data.Photo
 import app.declutty.data.SimilarGroup
 import app.declutty.data.TimeWindow
 import app.declutty.ui.theme.DF
-import app.declutty.ui.theme.Metro
-import androidx.compose.ui.graphics.SolidColor
 import app.declutty.ui.theme.Motion
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // ---------- Immagini ----------
 
@@ -208,7 +202,12 @@ fun PhotosScreen(p: PhotoCleaner, listState: LazyListState, openGroup: (Long) ->
         label = "photos",
     ) { state ->
         when (state) {
-            0 -> PhotoPermission(denied) {
+            0 -> PermissionIntro(
+                Icons.Rounded.PhotoLibrary, listOf("Via i doppioni", "dalla galleria"), "doppioni",
+                "Trovo le foto identiche o quasi uguali, scelgo quella venuta meglio e ti aiuto a eliminare le altre. L'analisi avviene sul telefono: le foto non lasciano mai il dispositivo.",
+                if (denied) "Apri impostazioni di sistema" else "Consenti accesso alle foto",
+                note = if (denied) "Scegli \"Consenti tutto\" per analizzare l'intera galleria." else null,
+            ) {
                 if (denied) runCatching {
                     context.startActivity(
                         android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
@@ -219,31 +218,6 @@ fun PhotosScreen(p: PhotoCleaner, listState: LazyListState, openGroup: (Long) ->
             1 -> ScanView(p)
             2 -> PhotosIntro(p, openSettings, openSwipe)
             else -> PhotoResults(p, listState, openGroup, openSettings, openSwipe)
-        }
-    }
-}
-
-@Composable
-private fun PhotoPermission(denied: Boolean, onGrant: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 32.dp).padding(bottom = TabBarSpace),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Box(Modifier.reveal(0).size(110.dp).clip(CircleShape).background(DF.Primary.copy(alpha = 0.12f)).border(1.dp, DF.LineStrong, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.PhotoLibrary, null, tint = DF.Primary, modifier = Modifier.size(52.dp))
-        }
-        Spacer(Modifier.height(24.dp))
-        Text("Via i doppioni dalla galleria", Modifier.reveal(1), style = MaterialTheme.typography.displaySmall, color = DF.Text, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Trovo le foto identiche o quasi uguali, scelgo quella venuta meglio e ti aiuto a eliminare le altre. L'analisi avviene sul telefono: le foto non lasciano mai il dispositivo.",
-            Modifier.reveal(2), style = MaterialTheme.typography.bodyLarge, color = DF.Muted, textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(28.dp))
-        MintButton(if (denied) "Apri impostazioni di sistema" else "Consenti accesso alle foto", Icons.Rounded.PhotoLibrary, Modifier.reveal(3), onClick = onGrant)
-        if (denied) {
-            Spacer(Modifier.height(10.dp))
-            Text("Scegli \"Consenti tutto\" per analizzare l'intera galleria.", style = MaterialTheme.typography.bodySmall, color = DF.Muted, textAlign = TextAlign.Center)
         }
     }
 }
@@ -260,32 +234,25 @@ private fun PhotosIntro(p: PhotoCleaner, openSettings: () -> Unit, openSwipe: ()
             )
         }
         item {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 22.dp).reveal(1)) {
-                Text(
-                    buildAnnotatedString {
-                        append("Una galleria\n")
-                        withStyle(SpanStyle(color = DF.Primary)) { append("senza doppioni") }
-                        append(".")
-                    },
-                    style = MaterialTheme.typography.displaySmall, color = DF.Text,
-                )
-                Spacer(Modifier.height(8.dp))
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
+                AnimatedHeadline(listOf("Una galleria", "senza doppioni."), "doppioni")
+                Spacer(Modifier.height(16.dp))
                 Text(
                     "Confronto ogni foto con quelle scattate nello stesso momento, tengo la più nitida e ti propongo di eliminare le altre.",
-                    style = MaterialTheme.typography.bodyMedium, color = DF.Muted,
+                    Modifier.reveal(1), style = MaterialTheme.typography.bodyMedium, color = DF.Muted,
                 )
             }
         }
         item {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PhotoStat(Icons.Rounded.PhotoLibrary, p.galleryCount?.toString() ?: "—", "Foto in galleria", 2, Modifier.weight(1f))
-                PhotoStat(Icons.Rounded.Savings, formatSize(p.freedBytes), "Liberati finora", 3, Modifier.weight(1f))
+                StatCard(Icons.Rounded.PhotoLibrary, p.galleryCount?.toString() ?: "—", "Foto in galleria", 2, Modifier.weight(1f))
+                StatCard(Icons.Rounded.Savings, formatSize(p.freedBytes), "Liberati finora", 3, Modifier.weight(1f))
             }
         }
         item {
             CardSurface(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).reveal(4)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.History, null, tint = DF.Primary, modifier = Modifier.size(24.dp))
+                    IconBadge(Icons.Rounded.History)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(if (p.lastScanAt > 0) "Ultima scansione ${relativeDate(p.lastScanAt)}" else "Mai analizzata", style = MaterialTheme.typography.titleMedium, color = DF.Text)
@@ -298,11 +265,11 @@ private fun PhotosIntro(p: PhotoCleaner, openSettings: () -> Unit, openSwipe: ()
             }
         }
         item {
-            MintButton("Avvia scansione", Icons.Rounded.AutoAwesome, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).reveal(5)) { p.startScan() }
+            GoldButton("Avvia scansione", Icons.Rounded.AutoAwesome, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).reveal(5)) { p.startScan() }
         }
         item {
             // Non serve la scansione: scorre tutta la galleria, foto per foto.
-            MintButton("Scorri e scegli", Icons.Rounded.Swipe, Modifier.fillMaxWidth().padding(horizontal = 20.dp).reveal(5), filled = false, onClick = openSwipe)
+            GoldButton("Scorri e scegli", Icons.Rounded.Swipe, Modifier.fillMaxWidth().padding(horizontal = 20.dp).reveal(5), filled = false, onClick = openSwipe)
         }
         item {
             Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp).reveal(6), verticalAlignment = Alignment.CenterVertically) {
@@ -310,20 +277,6 @@ private fun PhotosIntro(p: PhotoCleaner, openSettings: () -> Unit, openSwipe: ()
                 Spacer(Modifier.width(8.dp))
                 Text("Tutto avviene sul telefono. Nessuna foto viene caricata online.", style = MaterialTheme.typography.bodySmall, color = DF.Muted)
             }
-        }
-    }
-}
-
-@Composable
-private fun PhotoStat(icon: ImageVector, value: String, label: String, index: Int, modifier: Modifier) {
-    CardSurface(modifier.reveal(index), padding = PaddingValues(16.dp)) {
-        Column {
-            Box(Modifier.size(36.dp).clip(rounded(12.dp)).background(DF.Primary.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = DF.Primary, modifier = Modifier.size(19.dp))
-            }
-            Spacer(Modifier.height(14.dp))
-            AnimatedNumber(value, MaterialTheme.typography.headlineMedium)
-            Text(label, style = MaterialTheme.typography.bodySmall, color = DF.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -341,14 +294,8 @@ private fun ScanView(p: PhotoCleaner) {
         Modifier.fillMaxSize().padding(horizontal = 32.dp).padding(bottom = TabBarSpace),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawArc(DF.SurfaceHigher, 0f, 360f, false, style = Stroke(10.dp.toPx()))
-                drawArc(
-                    if (Metro.on) SolidColor(DF.Primary) else Brush.sweepGradient(listOf(DF.PrimaryStrong, DF.Primary, DF.Secondary, DF.PrimaryStrong)), -90f, 360f * animated, false,
-                    style = Stroke(10.dp.toPx(), cap = StrokeCap.Round),
-                )
-            }
+        Box(Modifier.size(220.dp).breathingGlow(), contentAlignment = Alignment.Center) {
+            GoldRing({ animated }, 10.dp, Modifier.fillMaxSize())
             Canvas(Modifier.size(176.dp).rotate(angle)) { drawCircle(DF.Secondary.copy(alpha = 0.7f), 4.dp.toPx(), Offset(size.width / 2, 0f)) }
             Box(Modifier.size(150.dp).clip(CircleShape).background(DF.Surface), contentAlignment = Alignment.Center) {
                 AnimatedContent(progress.current, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(250)) }, label = "current") { photo ->
@@ -369,7 +316,7 @@ private fun ScanView(p: PhotoCleaner) {
             style = MaterialTheme.typography.bodySmall, color = DF.Muted, textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(26.dp))
-        MintButton("Annulla", null, filled = false) { p.cancelScan() }
+        GoldButton("Annulla", null, filled = false) { p.cancelScan() }
     }
 }
 
@@ -429,7 +376,7 @@ private fun PhotoResults(p: PhotoCleaner, listState: LazyListState, openGroup: (
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = TabBarSpace),
             label = "$count · ${formatSize(bytes)}",
             onClear = { p.selectAll(false) },
-        ) { MintButton("Elimina", Icons.Rounded.DeleteSweep, danger = true) { confirm = true } }
+        ) { GoldButton("Elimina", Icons.Rounded.DeleteSweep, accent = DF.Error, dense = true) { confirm = true } }
     }
 
     viewing?.let { (id, index) ->
@@ -454,10 +401,7 @@ private fun FreeableCard(bytes: Long, count: Int, groups: Int) {
                 AnimatedNumber(formatSize(bytes), MaterialTheme.typography.displaySmall, DF.Primary)
                 Text("${plural(count, "foto", "foto")} in ${plural(groups, "gruppo", "gruppi")}", style = MaterialTheme.typography.bodySmall, color = DF.Muted)
             }
-            Box(
-                Modifier.size(60.dp).clip(CircleShape).background(Brush.linearGradient(listOf(DF.Primary, DF.PrimaryStrong))),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.AutoAwesome, null, tint = DF.OnPrimary, modifier = Modifier.size(28.dp)) }
+            IconBadge(Icons.Rounded.AutoAwesome, size = 60.dp)
         }
     }
 }
@@ -502,14 +446,14 @@ private fun GroupCard(
     }
 }
 
-/** Miniatura con bordo menta se è da tenere, rossa e spuntata se è da eliminare. */
+/** Miniatura con bordo oro se è da tenere, rossa e spuntata se è da eliminare. */
 @RequiresApi(Build.VERSION_CODES.R)
 @Composable
 private fun SelectableThumb(photo: Photo, isBest: Boolean, marked: Boolean, size: Dp, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    val shape = rounded(18.dp)
+    val shape = RoundedCornerShape(18.dp)
     val border by animateColorAsState(if (isBest) DF.Primary else if (marked) DF.Error else DF.Line, tween(240), label = "border")
     val scale by animateFloatAsState(if (marked) 0.92f else 1f, spring(0.5f, 400f), label = "scale")
-    Box(Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }.pressScale(0.92f, onLongClick, onClick).clip(shape).border(2.dp, border, shape)) {
+    Box(Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }.semantics { selected = marked }.pressScale(0.92f, onLongClick, onClick).clip(shape).border(2.dp, border, shape)) {
         PhotoImage(photo, if (size > 100.dp) 512 else 320, Modifier.fillMaxSize())
         AnimatedVisibility(marked, enter = fadeIn(), exit = fadeOut()) { Box(Modifier.fillMaxSize().background(DF.Error.copy(alpha = 0.26f))) }
         when {
@@ -534,7 +478,7 @@ private fun DeleteCheck(checked: Boolean, modifier: Modifier) {
 
 @Composable
 private fun PhotoBadge(icon: ImageVector?, text: String, color: Color, modifier: Modifier = Modifier) {
-    Row(modifier.clip(if (Metro.on) androidx.compose.ui.graphics.RectangleShape else CircleShape).background(color).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.clip(CircleShape).background(color).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
             Icon(icon, null, tint = DF.OnPrimary, modifier = Modifier.size(12.dp))
             Spacer(Modifier.width(3.dp))
@@ -573,7 +517,7 @@ fun PhotoGroupScreen(p: PhotoCleaner, groupId: Long, onBack: () -> Unit) {
         }
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp), pageSpacing = 12.dp) { page ->
             val m = group.members[page]
-            Box(Modifier.fillMaxSize().clip(rounded(28.dp)).background(DF.Surface).border(1.dp, DF.Line, rounded(28.dp)).clickable { viewer = page }) {
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).background(DF.Surface).border(1.dp, DF.Line, RoundedCornerShape(28.dp)).clickable { viewer = page }) {
                 PhotoImage(m.photo, 1600, Modifier.fillMaxSize(), ContentScale.Fit)
                 Row(Modifier.align(Alignment.TopStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (m.photo.id == group.bestId) PhotoBadge(Icons.Rounded.WorkspacePremium, "Da tenere", DF.Primary)
@@ -604,11 +548,11 @@ fun PhotoGroupScreen(p: PhotoCleaner, groupId: Long, onBack: () -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MintButton(
+            GoldButton(
                 if (marked) "Tieni" else "Elimina", if (marked) Icons.Rounded.RestoreFromTrash else Icons.Rounded.Delete,
                 Modifier.weight(1f), filled = false,
             ) { p.toggle(current.photo.id) }
-            MintButton("Tieni solo questa", Icons.Rounded.WorkspacePremium, Modifier.weight(1.4f)) { p.keepOnly(group.id, current.photo.id) }
+            GoldButton("Tieni solo questa", Icons.Rounded.WorkspacePremium, Modifier.weight(1.4f)) { p.keepOnly(group.id, current.photo.id) }
         }
     }
 
@@ -660,9 +604,9 @@ private fun PhotoViewer(group: SimilarGroup, start: Int, toDelete: Set<Long>, on
                         style = MaterialTheme.typography.bodyMedium, color = DF.Muted,
                     )
                     Spacer(Modifier.height(12.dp))
-                    MintButton(
+                    GoldButton(
                         if (marked) "Tieni" else "Elimina", if (marked) Icons.Rounded.RestoreFromTrash else Icons.Rounded.Delete,
-                        Modifier.fillMaxWidth(), danger = !marked,
+                        Modifier.fillMaxWidth(), accent = if (marked) DF.Primary else DF.Error,
                     ) { onToggle(current.photo.id) }
                 }
             }
@@ -732,15 +676,11 @@ fun PhotoDoneOverlay(p: PhotoCleaner, onReview: () -> Unit) {
         val d = last ?: return@AnimatedVisibility
         val remaining = p.groups.orEmpty().size
         Box(
-            Modifier.fillMaxSize().background(DF.Bg.copy(alpha = 0.9f)).clickable(remember { MutableInteractionSource() }, null) { },
+            Modifier.fillMaxSize().background(DF.Bg.copy(alpha = 0.96f)).clickable(remember { MutableInteractionSource() }, null) { },
             contentAlignment = Alignment.Center,
         ) {
             Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Burst(Modifier.size(180.dp)) {
-                    Box(Modifier.size(96.dp).clip(CircleShape).background(Brush.linearGradient(listOf(DF.Primary, DF.PrimaryStrong))), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.PhotoLibrary, null, tint = DF.OnPrimary, modifier = Modifier.size(46.dp))
-                    }
-                }
+                Burst(Icons.Rounded.PhotoLibrary)
                 Spacer(Modifier.height(18.dp))
                 Text("Galleria più leggera!", style = MaterialTheme.typography.displaySmall, color = DF.Text, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(6.dp))
@@ -750,10 +690,10 @@ fun PhotoDoneOverlay(p: PhotoCleaner, onReview: () -> Unit) {
                 )
                 Spacer(Modifier.height(28.dp))
                 if (remaining > 0) {
-                    MintButton("Rivedi ${plural(remaining, "altro gruppo", "altri gruppi")}", null) { p.lastDelete = null; onReview() }
+                    GoldButton("Rivedi ${plural(remaining, "altro gruppo", "altri gruppi")}", null) { p.lastDelete = null; onReview() }
                     Spacer(Modifier.height(10.dp))
                 }
-                MintButton("Fatto", null, filled = remaining == 0) { p.lastDelete = null }
+                GoldButton("Fatto", null, filled = remaining == 0) { p.lastDelete = null }
             }
         }
     }
@@ -778,11 +718,8 @@ fun PhotoSettingsScreen(p: PhotoCleaner, onBack: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars)) }
         item {
-            Column(Modifier.padding(top = 12.dp)) {
-                RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro", Modifier.padding(start = 20.dp, bottom = 12.dp), onClick = onBack)
-                ScreenHeader("Foto simili", "Come cerco i doppioni")
-                Spacer(Modifier.height(16.dp))
-            }
+            ScreenHeader("Foto simili", "Come cerco i doppioni", Modifier.padding(top = 12.dp), onBack)
+            Spacer(Modifier.height(16.dp))
         }
         item {
             SettingsCard("Somiglianza", 0) {
@@ -845,7 +782,7 @@ fun PhotoSettingsScreen(p: PhotoCleaner, onBack: () -> Unit) {
                 Text("Memoria dell'analisi", style = MaterialTheme.typography.titleMedium, color = DF.Text)
                 Text("D Clutty ricorda le foto già analizzate per rendere più rapide le scansioni successive.", style = MaterialTheme.typography.bodySmall, color = DF.Muted)
                 Spacer(Modifier.height(12.dp))
-                MintButton("Svuota memoria", null, filled = false) { p.clearCache() }
+                GoldButton("Svuota memoria", null, filled = false) { p.clearCache() }
             }
         }
     }

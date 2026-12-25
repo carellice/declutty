@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +31,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Undo
@@ -67,15 +67,15 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.declutty.PhotoCleaner
-import app.declutty.ui.theme.DF
 import app.declutty.PhotoSwiper
 import app.declutty.data.DeleteMode
 import app.declutty.data.Photo
-import kotlinx.coroutines.launch
+import app.declutty.ui.theme.DF
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 /** Scorri e scegli: tutta la galleria, a destra tieni, a sinistra elimini. Le scartate aspettano la fine. */
 @RequiresApi(Build.VERSION_CODES.R)
@@ -105,10 +105,10 @@ fun PhotoSwipeScreen(p: PhotoCleaner, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = DF.Muted,
                 )
             }
-            if (deciding && s.pending.isNotEmpty()) Pill("Fine", Modifier.clip(CircleShape).pressScale { s.summary = true })
+            if (deciding && s.pending.isNotEmpty()) GoldButton("Fine", null, filled = false, dense = true) { s.summary = true }
         }
         when {
-            queue == null -> Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp).clip(rounded(28.dp)).shimmer())
+            queue == null -> Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp).clip(RoundedCornerShape(28.dp)).shimmer())
             deciding -> SwipeDeck(s)
             else -> SwipeSummary(s, onBack) { confirm = true }
         }
@@ -185,7 +185,7 @@ private fun ColumnScope.SwipeDeck(s: PhotoSwiper) {
 @RequiresApi(Build.VERSION_CODES.R)
 @Composable
 private fun SwipeCard(photo: Photo, deleteHint: Float, keepHint: Float, modifier: Modifier) {
-    val shape = rounded(28.dp)
+    val shape = RoundedCornerShape(28.dp)
     Box(modifier.fillMaxSize().clip(shape).background(DF.Surface).border(1.dp, DF.Line, shape)) {
         PhotoImage(photo, 1600, Modifier.fillMaxSize(), ContentScale.Fit)
         Column(
@@ -208,7 +208,7 @@ private fun SwipeCard(photo: Photo, deleteHint: Float, keepHint: Float, modifier
 private fun Stamp(text: String, color: Color, alpha: Float, modifier: Modifier) {
     if (alpha <= 0f) return
     Text(
-        text, modifier.graphicsLayer { this.alpha = alpha }.border(3.dp, color, rounded(10.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
+        text, modifier.graphicsLayer { this.alpha = alpha }.border(3.dp, color, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
         style = MaterialTheme.typography.headlineSmall, color = color,
     )
 }
@@ -233,9 +233,9 @@ private fun ColumnScope.SwipeSummary(s: PhotoSwiper, onBack: () -> Unit, onDelet
             )
         }
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (s.left > 0) MintButton("Continua a scorrere", Icons.Rounded.Swipe, Modifier.fillMaxWidth()) { s.summary = false }
-            else MintButton("Ricomincia da capo", Icons.Rounded.Refresh, Modifier.fillMaxWidth(), filled = false) { s.restart() }
-            MintButton("Torna alle foto", null, Modifier.fillMaxWidth(), filled = s.left == 0) { onBack() }
+            if (s.left > 0) GoldButton("Continua a scorrere", Icons.Rounded.Swipe, Modifier.fillMaxWidth()) { s.summary = false }
+            else GoldButton("Ricomincia da capo", Icons.Rounded.Refresh, Modifier.fillMaxWidth(), filled = false) { s.restart() }
+            GoldButton("Torna alle foto", null, Modifier.fillMaxWidth(), filled = s.left == 0) { onBack() }
         }
         return
     }
@@ -251,7 +251,7 @@ private fun ColumnScope.SwipeSummary(s: PhotoSwiper, onBack: () -> Unit, onDelet
         contentPadding = PaddingValues(20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(s.pending, key = { it.id }) { photo ->
-            Box(Modifier.animateItem().aspectRatio(1f).clip(rounded(18.dp)).pressScale(0.92f) { s.rescue(photo) }) {
+            Box(Modifier.animateItem().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).pressScale(0.92f) { s.rescue(photo) }) {
                 PhotoImage(photo, 320, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(DF.Error.copy(alpha = 0.22f)))
                 Box(
@@ -263,9 +263,9 @@ private fun ColumnScope.SwipeSummary(s: PhotoSwiper, onBack: () -> Unit, onDelet
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MintButton("Rivedile", Icons.Rounded.Swipe, Modifier.weight(1f), filled = false) { s.review() }
-            MintButton("Elimina", Icons.Rounded.DeleteSweep, Modifier.weight(1f), danger = true, onClick = onDelete)
+            GoldButton("Rivedile", Icons.Rounded.Swipe, Modifier.weight(1f), filled = false) { s.review() }
+            GoldButton("Elimina", Icons.Rounded.DeleteSweep, Modifier.weight(1f), accent = DF.Error, onClick = onDelete)
         }
-        if (s.left > 0) MintButton("Continua a scorrere (${s.left})", null, Modifier.fillMaxWidth(), filled = false) { s.summary = false }
+        if (s.left > 0) GoldButton("Continua a scorrere (${s.left})", null, Modifier.fillMaxWidth(), filled = false) { s.summary = false }
     }
 }

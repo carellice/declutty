@@ -39,7 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -52,6 +51,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +66,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -80,10 +82,6 @@ import app.declutty.data.AppSort
 import app.declutty.data.Category
 import app.declutty.data.sorted
 import app.declutty.ui.theme.DF
-import app.declutty.ui.theme.Skeu
-import app.declutty.ui.theme.Metro
-import app.declutty.ui.theme.Nd
-import androidx.compose.ui.graphics.SolidColor
 
 private const val UNUSED_DAYS = 30
 private const val DAY = 24L * 60 * 60 * 1000
@@ -100,7 +98,11 @@ fun AppsScreen(vm: MainViewModel, unusedOnly: Boolean, onUnused: (Boolean) -> Un
 
 @Composable
 fun CategoryAppsScreen(vm: MainViewModel, category: Category, onBack: () -> Unit) {
-    AppListScreen(vm, category.title, vm.visibleApps.filter { it.category == category }, bottomSpace = 0.dp, onBack = onBack, accent = category.color())
+    val accent = category.color()
+    // Fondo del dettaglio: un alone nella tinta della categoria che sfuma verso il fondo.
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(accent.copy(alpha = 0.24f), Color.Transparent), Offset(size.width * 0.2f, 0f), size.width)) }) {
+        AppListScreen(vm, category.title, vm.visibleApps.filter { it.category == category }, bottomSpace = 0.dp, onBack = onBack, accent = accent)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -137,13 +139,11 @@ private fun AppListScreen(
             item { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars)) }
             item {
                 Column(Modifier.padding(top = 12.dp)) {
-                    if (onBack != null) {
-                        RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro", Modifier.padding(start = 20.dp, bottom = 12.dp), onClick = onBack)
-                    }
                     ScreenHeader(
                         title,
                         if (live.isEmpty()) "${plural(apps.size, "app", "app")} · ${formatSize(apps.sumOf { it.size })}"
                         else "${plural(live.size, "selezionata", "selezionate")} · ${formatSize(selectedApps.sumOf { it.size })}",
+                        onBack = onBack,
                         trailing = { RoundIconButton(Icons.AutoMirrored.Rounded.Sort, "Ordina", tint = accent) { sortSheet = true } },
                     )
                     Spacer(Modifier.height(16.dp))
@@ -195,7 +195,7 @@ private fun AppListScreen(
         ) {
             BarAction(Icons.Rounded.VisibilityOff, "Nascondi") { confirmHide = true }
             BarAction(Icons.AutoMirrored.Rounded.DriveFileMove, "Sposta") { moving = live }
-            MintButton("Disinstalla", Icons.Rounded.DeleteSweep, danger = true) {
+            GoldButton("Disinstalla", Icons.Rounded.DeleteSweep, accent = DF.Error, dense = true) {
                 vm.startUninstall(selectedApps.sorted(vm.appSort, vm.appDesc)); selected = emptySet()
             }
         }
@@ -222,14 +222,11 @@ private fun AppRow(
     vm: MainViewModel, app: AppItem, selected: Boolean, accent: Color, index: Int, modifier: Modifier,
     onLongClick: () -> Unit, onClick: () -> Unit,
 ) {
-    val bg by animateColorAsState(if (selected) accent.copy(alpha = 0.12f) else Color.Transparent, tween(240), label = "rowBg")
-    val border by animateColorAsState(if (selected && Nd.on) DF.LineStrong else if (selected) accent.copy(alpha = 0.4f) else Color.Transparent, tween(240), label = "rowBorder")
     val iconScale by animateFloatAsState(if (selected) 0.88f else 1f, spring(0.45f, 420f), label = "iconScale")
-    val shape = rounded(22.dp)
     Row(
         modifier.reveal(index).fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
             .pressScale(0.97f, onLongClick, onClick)
-            .then(if (Skeu.on && selected) Modifier.leatherPanel(shape, accent.copy(alpha = 0.5f)) else if (Metro.on) Modifier.background(bg) else Modifier.clip(shape).background(bg).border(1.dp, border, shape))
+            .rowSelection(selected, accent)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -256,7 +253,7 @@ private fun detail(sort: AppSort, app: AppItem): String = when (sort) {
 @Composable
 fun LoadingRow() {
     Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clip(rounded(14.dp)).shimmer())
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).shimmer())
         Spacer(Modifier.width(14.dp))
         Column {
             Box(Modifier.width(150.dp).height(14.dp).clip(CircleShape).shimmer())
@@ -269,10 +266,8 @@ fun LoadingRow() {
 @Composable
 fun EmptyState(title: String, text: String) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 60.dp).reveal(0), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(72.dp).clip(CircleShape).background(DF.Primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Check, null, tint = DF.Primary, modifier = Modifier.size(34.dp))
-        }
-        Spacer(Modifier.height(16.dp))
+        Box(Modifier.breathingGlow()) { IconBadge(Icons.Rounded.Check, size = 72.dp) }
+        Spacer(Modifier.height(22.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, color = DF.Text)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = DF.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
@@ -282,7 +277,7 @@ fun EmptyState(title: String, text: String) {
 fun UsageAccessCard(context: Context, vm: MainViewModel, modifier: Modifier = Modifier) {
     CardSurface(modifier.fillMaxWidth().pressScale(0.97f) { runCatching { context.startActivity(vm.apps.usageAccessIntent()) } }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Insights, null, tint = DF.Primary, modifier = Modifier.size(28.dp))
+            IconBadge(Icons.Rounded.Insights)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text("Attiva l'accesso all'utilizzo", style = MaterialTheme.typography.titleMedium, color = DF.Text)
@@ -301,10 +296,10 @@ fun SelectionBar(visible: Boolean, modifier: Modifier, label: String, onClear: (
         enter = slideInVertically(spring(0.75f, 380f)) { it } + fadeIn(),
         exit = slideOutVertically(tween(220)) { it } + fadeOut(),
     ) {
-        val shape = rounded(28.dp)
+        val shape = RoundedCornerShape(28.dp)
         Row(
-            Modifier.navigationBarsPadding().fillMaxWidth().padding(horizontal = if (Metro.on) 0.dp else 14.dp, vertical = if (Metro.on) 0.dp else 10.dp)
-                .panel(shape, DF.SurfaceHigher, DF.LineStrong).padding(8.dp),
+            Modifier.navigationBarsPadding().fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
+                .clip(shape).background(DF.SurfaceHigher).border(1.dp, DF.LineStrong, shape).padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -321,11 +316,11 @@ fun SelectionBar(visible: Boolean, modifier: Modifier, label: String, onClear: (
 @Composable
 fun BarAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     Column(
-        Modifier.pressScale(0.88f, onClick = onClick).clip(rounded(16.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+        Modifier.pressScale(0.88f, onClick = onClick).clip(RoundedCornerShape(16.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, label, tint = DF.Text, modifier = Modifier.size(21.dp))
-        Text(label.caps(), style = MaterialTheme.typography.labelSmall, color = DF.Muted)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = DF.Muted)
     }
 }
 
@@ -337,28 +332,27 @@ fun DfSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = DF.SurfaceHigh,
+        containerColor = DF.BgElevated,
         scrimColor = Color(0xB3000000),
-        shape = rounded(topStart = 30.dp, topEnd = 30.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = DF.LineStrong) },
     ) {
         Column(
-            Modifier.fillMaxWidth().then(if (Skeu.on) Modifier.leatherTexture(DF.SurfaceHigh, 0.55f) else Modifier).navigationBarsPadding().padding(bottom = 16.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp),
             content = content,
         )
     }
 }
 
 @Composable
-fun SheetTitle(text: String) = if (Nd.on) Text(text.uppercase(), Modifier.padding(horizontal = 24.dp, vertical = 12.dp), style = MaterialTheme.typography.labelMedium, color = DF.Muted)
-else if (Metro.on) Text(text.uppercase(), Modifier.padding(horizontal = 24.dp, vertical = 12.dp), style = MaterialTheme.typography.labelLarge, color = DF.Text)
-else Text(text, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.headlineSmall, color = DF.Text)
+fun SheetTitle(text: String) = Text(text, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.headlineSmall, color = DF.Text)
 
 @Composable
 fun SheetOption(icon: ImageVector, text: String, selected: Boolean = false, tint: Color = DF.Text, index: Int = 0, onClick: () -> Unit) {
     val bg by animateColorAsState(if (selected) DF.Primary.copy(alpha = 0.14f) else Color.Transparent, label = "opt")
     Row(
         Modifier.reveal(index, 30).fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).pressScale(0.97f, onClick = onClick)
-            .clip(rounded(18.dp)).background(bg).padding(horizontal = 14.dp, vertical = 14.dp),
+            .clip(RoundedCornerShape(18.dp)).background(bg).padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = if (selected) DF.Primary else tint, modifier = Modifier.size(22.dp))
@@ -428,6 +422,3 @@ private fun MoveSheet(current: Category?, onDismiss: () -> Unit, onPick: (Catego
         }
     }
 }
-
-/** Gradiente dell'icona di categoria, usato in più schermate. */
-fun categoryBrush(c: Category): Brush = if (Nd.on) SolidColor(DF.SurfaceHigh) else if (Metro.on) SolidColor(c.color()) else Brush.linearGradient(listOf(c.color().copy(alpha = 0.32f), c.color().copy(alpha = 0.1f)))

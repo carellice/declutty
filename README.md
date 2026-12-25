@@ -6,10 +6,10 @@
 
 **Decluttering digitale per Android: meno app, meno doppioni, meno foto inutili, più spazio.**
 
-<a href="https://github.com/carellice/declutty/releases/latest"><img src="https://img.shields.io/github/v/release/carellice/declutty?label=Scarica%20APK&style=for-the-badge&color=5CF2B8&labelColor=0F1311" alt="Scarica l'APK"></a>
+<a href="https://github.com/carellice/declutty/releases/latest"><img src="https://img.shields.io/github/v/release/carellice/declutty?label=Scarica%20APK&style=for-the-badge&color=FFD84D&labelColor=11100D" alt="Scarica l'APK"></a>
 
-<img src="https://img.shields.io/badge/Android-8.0%2B-9DB3A8?style=flat-square&labelColor=0F1311" alt="Android 8.0+">
-<img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-9DB3A8?style=flat-square&labelColor=0F1311" alt="Kotlin e Jetpack Compose">
+<img src="https://img.shields.io/badge/Android-8.0%2B-B8AA8D?style=flat-square&labelColor=11100D" alt="Android 8.0+">
+<img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-B8AA8D?style=flat-square&labelColor=11100D" alt="Kotlin e Jetpack Compose">
 
 </div>
 

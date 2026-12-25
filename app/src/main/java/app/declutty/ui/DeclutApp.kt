@@ -31,23 +31,24 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.Contacts
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Category
@@ -62,7 +63,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,37 +70,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.declutty.MainViewModel
 import app.declutty.data.Category
 import app.declutty.ui.theme.DF
-import app.declutty.ui.theme.Skeu
-import app.declutty.ui.theme.Metro
-import app.declutty.ui.theme.Nd
-import app.declutty.ui.theme.NdColor
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import app.declutty.ui.theme.Motion
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/** [line]: icona a filo per lo stile Nothing, che non usa icone piene. */
-enum class Tab(val label: String, val icon: ImageVector, val line: ImageVector) {
-    HOME("Panoramica", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome),
-    APPS("App", Icons.Rounded.Apps, Icons.Outlined.Apps),
-    CATEGORIES("Categorie", Icons.Rounded.Category, Icons.Outlined.Category),
-    PHOTOS("Foto", Icons.Rounded.PhotoLibrary, Icons.Outlined.PhotoLibrary),
-    CONTACTS("Contatti", Icons.Rounded.Contacts, Icons.Outlined.Contacts),
+enum class Tab(val label: String, val icon: ImageVector) {
+    HOME("Panoramica", Icons.Rounded.AutoAwesome),
+    APPS("App", Icons.Rounded.Apps),
+    CATEGORIES("Categorie", Icons.Rounded.Category),
+    PHOTOS("Foto", Icons.Rounded.PhotoLibrary),
+    CONTACTS("Contatti", Icons.Rounded.Contacts),
 }
 
 /** Schermate che si aprono sopra le schede. */
@@ -128,6 +121,9 @@ fun DeclutApp(vm: MainViewModel) {
     var unusedFilter by remember { mutableStateOf(false) }
     // Fuori dalle schermate: tornando da un gruppo la lista foto riprende da dove era.
     val photoList = rememberLazyListState()
+    val homeList = rememberLazyListState()
+    val still = animationsDisabled()
+    var splashDone by rememberSaveable { mutableStateOf(still) }
     LifecycleResumeEffect(Unit) { vm.onResume(); onPauseOrDispose { } }
 
     BackHandler(page != null || tab != Tab.HOME) {
@@ -140,34 +136,30 @@ fun DeclutApp(vm: MainViewModel) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        AuroraBackground()
+        // Il fondale segue un poco lo scorrimento della Panoramica, finché si vede l'intestazione.
+        AuroraBackground { if (homeList.firstVisibleItemIndex == 0) homeList.firstVisibleItemScrollOffset.toFloat().coerceAtMost(900f) else 900f }
         AnimatedContent(
             page to tab,
             transitionSpec = {
                 val (fromPage, fromTab) = initialState
                 val (toPage, toTab) = targetState
                 when {
-                    // Nothing: le schermate si dissolvono, non scorrono.
-                    Nd.on -> fadeIn(tween(260, delayMillis = 60, easing = Motion.Nd)) togetherWith fadeOut(tween(120))
-                    // Metro: la rotazione turnstile la fa il contenuto, qui resta solo la dissolvenza a tempo.
-                    Metro.on && toPage.depth() != fromPage.depth() ->
-                        fadeIn(tween(200, delayMillis = 160)) togetherWith fadeOut(tween(200))
+                    // Il dettaglio sale dal basso, la schermata sotto arretra un poco.
                     toPage.depth() > fromPage.depth() ->
-                        (slideInHorizontally(tween(420, easing = Motion.Reveal)) { it / 3 } + fadeIn(tween(300))) togetherWith
-                            (fadeOut(tween(200)) + scaleOut(tween(300), 0.94f))
+                        (slideInVertically(tween(520, easing = Motion.Reveal)) { it / 14 } + fadeIn(tween(360, 60))) togetherWith
+                            (fadeOut(tween(260)) + scaleOut(tween(360), 0.96f))
                     toPage.depth() < fromPage.depth() ->
-                        (fadeIn(tween(300)) + scaleIn(tween(360, easing = Motion.Reveal), 0.94f)) togetherWith
-                            (slideOutHorizontally(tween(320)) { it / 3 } + fadeOut(tween(220)))
+                        (fadeIn(tween(320)) + scaleIn(tween(420, easing = Motion.Reveal), 0.96f)) togetherWith
+                            (slideOutVertically(tween(380)) { it / 12 } + fadeOut(tween(220)))
                     else -> {
                         val dir = if (toTab.ordinal > fromTab.ordinal) 1 else -1
-                        (slideInHorizontally(tween(380, easing = Motion.Reveal)) { dir * it / 5 } + fadeIn(tween(260))) togetherWith
-                            (slideOutHorizontally(tween(300)) { -dir * it / 5 } + fadeOut(tween(180)))
+                        (slideInHorizontally(tween(460, easing = Motion.Reveal)) { dir * it / 12 } + fadeIn(tween(300, 80))) togetherWith
+                            (slideOutHorizontally(tween(300)) { -dir * it / 12 } + fadeOut(tween(160)))
                     }
                 }
             },
             label = "screens",
         ) { (p, t) ->
-            Box(turnstile()) {
             when (p) {
                 is Page.CategoryApps -> CategoryAppsScreen(vm, p.category) { page = null }
                 Page.Settings -> SettingsScreen(vm, onHidden = { page = Page.Hidden }, onPhotos = { page = Page.PhotoSettings(true) }) { page = null }
@@ -179,7 +171,9 @@ fun DeclutApp(vm: MainViewModel) {
                 }
                 null -> when (t) {
                     Tab.HOME -> HomeScreen(
-                        vm,
+                        vm, homeList,
+                        // La prima volta il titolo parte quando la splash si apre.
+                        headlineDelay = if (splashDone) 150 else 1150,
                         openSettings = { page = Page.Settings },
                         openApps = { sortBySize -> unusedFilter = !sortBySize; tab = Tab.APPS },
                         openContacts = { tab = Tab.CONTACTS },
@@ -197,8 +191,13 @@ fun DeclutApp(vm: MainViewModel) {
                     Tab.CONTACTS -> ContactsScreen(vm)
                 }
             }
-            }
         }
+
+        // Le righe che scorrono sfumano sotto la barra di stato.
+        Box(
+            Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars.add(WindowInsets(top = 12.dp)))
+                .background(Brush.verticalGradient(listOf(DF.Bg.copy(alpha = 0.92f), DF.Bg.copy(alpha = 0f)))),
+        )
 
         AnimatedVisibility(
             page == null,
@@ -207,89 +206,59 @@ fun DeclutApp(vm: MainViewModel) {
             exit = slideOutVertically(tween(260)) { it } + fadeOut(),
         ) { BottomBar(tab) { tab = it } }
 
-        Toast(vm.message, Modifier.align(Alignment.TopCenter)) { vm.message = null }
         UninstallOverlay(vm)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) vm.photos?.let { PhotoDoneOverlay(it) { page = null; tab = Tab.PHOTOS } }
+        Toast(vm.message, Modifier.align(Alignment.BottomCenter)) { vm.message = null }
+        if (!splashDone) SplashOverlay { splashDone = true }
     }
 }
 
 // ---------- Barra in basso con indicatore che scivola ----------
 
+/** Barra fluttuante: l'indicatore d'oro si allunga come una goccia, prima il bordo verso cui va, poi l'altro. */
 @Composable
 private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
-    if (Metro.on) return MetroAppBar(selected, onSelect)
-    if (Nd.on) return NdNavBar(selected, onSelect)
-    val shape = rounded(30.dp)
+    val shape = RoundedCornerShape(28.dp)
     BoxWithConstraints(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp)
-            .panel(shape, DF.Nav, DF.Line).padding(6.dp),
+        Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, DF.Bg.copy(alpha = 0.9f))))
+            .fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp)
+            .height(68.dp).clip(shape).background(DF.Nav).border(1.dp, DF.Line, shape).padding(6.dp),
     ) {
-        val itemWidth = maxWidth / Tab.entries.size
-        val x by animateDpAsState(itemWidth * selected.ordinal, spring(dampingRatio = 0.72f, stiffness = 420f), label = "navX")
-        val pill = rounded(24.dp)
+        val slot = maxWidth / Tab.entries.size
+        val memory = remember { intArrayOf(selected.ordinal) }
+        val forward = remember(selected) { (selected.ordinal >= memory[0]).also { memory[0] = selected.ordinal } }
+        val fast = tween<Dp>(260, easing = Motion.Reveal)
+        val slow = tween<Dp>(620, easing = Motion.Reveal)
+        val left by animateDpAsState(slot * selected.ordinal, if (forward) slow else fast, label = "navL")
+        val right by animateDpAsState(slot * (selected.ordinal + 1), if (forward) fast else slow, label = "navR")
         Box(
-            Modifier.offset(x = x).width(itemWidth).height(58.dp).then(
-                if (Skeu.on) Modifier.inset(pill, Color.Black.copy(alpha = 0.45f))
-                else Modifier.clip(pill).background(Brush.verticalGradient(listOf(DF.Primary.copy(alpha = 0.2f), DF.Primary.copy(alpha = 0.08f))))
-                    .border(1.dp, DF.Primary.copy(alpha = 0.35f), pill),
-            ),
+            Modifier.offset(x = left).width((right - left).coerceAtLeast(0.dp)).fillMaxHeight().clip(RoundedCornerShape(22.dp))
+                .background(Brush.linearGradient(listOf(DF.Primary, DF.PrimaryStrong))),
         )
-        Row(Modifier.fillMaxWidth()) {
-            Tab.entries.forEach { t ->
-                val active = t == selected
-                val lift by animateDpAsState(if (active) (-2).dp else 0.dp, spring(0.5f, 500f), label = "lift")
-                Column(
-                    Modifier.weight(1f).height(58.dp).pressScale(0.9f) { onSelect(t) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(t.icon, t.label, tint = if (active) DF.Primary else DF.Muted, modifier = Modifier.size(23.dp).offset(y = lift))
-                    Spacer(Modifier.height(3.dp))
-                    Text(t.label, style = MaterialTheme.typography.labelSmall, color = if (active) DF.Text else DF.Muted, maxLines = 1)
-                }
-            }
+        Row(Modifier.fillMaxSize()) {
+            Tab.entries.forEach { t -> NavItem(t, t == selected, Modifier.weight(1f)) { onSelect(t) } }
         }
     }
 }
 
-/** Application bar di Windows Phone: fascia piena, icone dentro cerchi, etichette minuscole. */
 @Composable
-private fun MetroAppBar(selected: Tab, onSelect: (Tab) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(DF.Nav).navigationBarsPadding().padding(top = 10.dp, bottom = 8.dp)) {
-        Tab.entries.forEach { t ->
-            val active = t == selected
-            val fill by animateColorAsState(if (active) DF.Text else Color.Transparent, tween(160), label = "fill")
-            Column(Modifier.weight(1f).pressScale { onSelect(t) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(44.dp).clip(CircleShape).background(fill).border(2.dp, DF.Text, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(t.icon, t.label, tint = if (active) DF.Bg else DF.Text, modifier = Modifier.size(22.dp))
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(t.label.lowercase(), style = MaterialTheme.typography.labelSmall, color = if (active) DF.Text else DF.Muted, maxLines = 1)
-            }
+private fun NavItem(tab: Tab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val bounce = remember { Animatable(1f) }
+    val tilt = remember { Animatable(0f) }
+    LaunchedEffect(selected) {
+        if (selected) {
+            launch { bounce.snapTo(0.6f); bounce.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 500f)) }
+            launch { tilt.snapTo(-14f); tilt.animateTo(0f, spring(dampingRatio = 0.3f, stiffness = 300f)) }
         }
     }
-}
-
-/** Barra Nothing: nero, filo sottile in alto, etichette Space Mono e un punto rosso sotto la scheda attiva. */
-@Composable
-private fun NdNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(DF.Nav)
-            .drawBehind { drawRect(DF.Line, size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }
-            .navigationBarsPadding().padding(top = 12.dp, bottom = 10.dp),
+    val color by animateColorAsState(if (selected) DF.OnPrimary else DF.Muted, tween(260), label = "navFg")
+    Column(
+        modifier.fillMaxHeight().selectable(selected, remember { MutableInteractionSource() }, null, role = Role.Tab, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Tab.entries.forEach { t ->
-            val active = t == selected
-            val fg by animateColorAsState(if (active) NdColor.Display else NdColor.Disabled, tween(200, easing = Motion.Nd), label = "ndTab")
-            val dot by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0f, tween(200, easing = Motion.Nd), label = "ndDot")
-            Column(Modifier.weight(1f).height(52.dp).pressScale { onSelect(t) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(t.line, t.label, tint = fg, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.height(5.dp))
-                Text(t.label.uppercase(), style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.04.em), color = fg, maxLines = 1, softWrap = false)
-                Spacer(Modifier.height(4.dp))
-                Box(Modifier.size(4.dp).graphicsLayer { alpha = dot }.clip(CircleShape).background(NdColor.Accent))
-            }
-        }
+        Icon(tab.icon, null, tint = color, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value; rotationZ = tilt.value })
+        Spacer(Modifier.height(2.dp))
+        FitText(tab.label, MaterialTheme.typography.labelSmall, color, Modifier.padding(horizontal = 4.dp))
     }
 }
 
@@ -300,40 +269,15 @@ private fun Toast(text: String?, modifier: Modifier, onDone: () -> Unit) {
     LaunchedEffect(text) { if (text != null) { delay(2400); onDone() } }
     var last by remember { mutableStateOf("") }
     if (text != null) last = text
-    if (Nd.on) {
-        // Nothing non usa toast: stato inline tra parentesi quadre, in alto, che si accende e si spegne.
-        AnimatedVisibility(text != null, modifier, enter = fadeIn(tween(150)), exit = fadeOut(tween(250))) {
-            Text(
-                "[ ${last.uppercase()} ]",
-                Modifier.fillMaxWidth().background(DF.Bg).statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
-                style = MaterialTheme.typography.labelMedium, color = NdColor.Display,
-            )
-        }
-        return
-    }
-    if (Metro.on) {
-        // Toast di Windows Phone: fascia accento a tutta larghezza che scende dall'alto.
-        AnimatedVisibility(
-            text != null, modifier,
-            enter = slideInVertically(tween(260, easing = Motion.Reveal)) { -it },
-            exit = slideOutVertically(tween(200)) { -it },
-        ) {
-            Text(
-                last,
-                Modifier.fillMaxWidth().background(DF.Primary).statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
-                style = MaterialTheme.typography.titleSmall, color = DF.OnPrimary,
-            )
-        }
-        return
-    }
+    val shape = RoundedCornerShape(18.dp)
     AnimatedVisibility(
-        text != null, modifier.padding(top = 52.dp),
-        enter = slideInVertically(spring(0.6f, 380f)) { -it * 2 } + fadeIn(),
-        exit = slideOutVertically(tween(240)) { -it * 2 } + fadeOut(),
+        text != null, modifier.navigationBarsPadding().padding(bottom = 100.dp, start = 24.dp, end = 24.dp),
+        enter = slideInVertically(spring(dampingRatio = 0.7f, stiffness = 400f)) { it } + fadeIn(),
+        exit = slideOutVertically { it / 2 } + fadeOut(),
     ) {
         Text(
             last,
-            Modifier.panel(CircleShape, DF.SurfaceHigher, DF.LineStrong, stitched = false).padding(horizontal = 18.dp, vertical = 11.dp),
+            Modifier.clip(shape).background(DF.SurfaceHigher).border(1.dp, DF.LineStrong, shape).padding(horizontal = 18.dp, vertical = 14.dp),
             style = MaterialTheme.typography.labelLarge, color = DF.Text,
         )
     }
@@ -355,7 +299,7 @@ private fun UninstallOverlay(vm: MainViewModel) {
     AnimatedVisibility(run != null, enter = fadeIn(tween(250)), exit = fadeOut(tween(250))) {
         val r = run ?: return@AnimatedVisibility
         Box(
-            Modifier.fillMaxSize().background(DF.Bg.copy(alpha = 0.9f))
+            Modifier.fillMaxSize().background(DF.Bg.copy(alpha = 0.96f))
                 .clickable(remember { MutableInteractionSource() }, null) { },
             contentAlignment = Alignment.Center,
         ) {
@@ -371,22 +315,7 @@ private fun UninstallProgress(vm: MainViewModel, run: app.declutty.UninstallRun)
     val progress by androidx.compose.animation.core.animateFloatAsState(run.index.toFloat() / run.queue.size, tween(600, easing = Motion.Reveal), label = "p")
     Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(168.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                if (!Nd.on) drawArc(DF.SurfaceHigher, 0f, 360f, false, style = Stroke(10.dp.toPx()))
-                if (Nd.on) {
-                    // Strumento: 48 tacche intorno, accese in bianco man mano che procede.
-                    val n = 48
-                    for (i in 0 until n) {
-                        val a = (i * 360f / n - 90f) * (PI / 180).toFloat()
-                        val r1 = size.minDimension / 2 - 2.dp.toPx(); val r2 = r1 - 12.dp.toPx()
-                        val c = Offset(size.width / 2, size.height / 2)
-                        drawLine(if (i < (progress * n).toInt()) NdColor.Display else DF.LineStrong, c + Offset(cos(a) * r2, sin(a) * r2), c + Offset(cos(a) * r1, sin(a) * r1), 3.dp.toPx())
-                    }
-                } else drawArc(
-                    Brush.sweepGradient(listOf(DF.PrimaryStrong, DF.Primary, DF.PrimaryStrong)), -90f, 360f * progress, false,
-                    style = Stroke(10.dp.toPx(), cap = StrokeCap.Round),
-                )
-            }
+            GoldRing({ progress }, 10.dp, Modifier.fillMaxSize())
             val app = run.current
             AnimatedContent(app?.pkg, transitionSpec = { (scaleIn(spring(0.5f, 350f), 0.5f) + fadeIn()) togetherWith (scaleOut(tween(200), 0.6f) + fadeOut()) }, label = "icon") { pkg ->
                 if (pkg != null) AsyncBitmap(pkg, vm.apps.cachedIcon(pkg), 84.dp) { vm.apps.icon(pkg) }
@@ -398,7 +327,7 @@ private fun UninstallProgress(vm: MainViewModel, run: app.declutty.UninstallRun)
         Spacer(Modifier.height(8.dp))
         Text("Conferma nella finestra di Android", style = MaterialTheme.typography.bodySmall, color = DF.Muted)
         Spacer(Modifier.height(28.dp))
-        MintButton("Interrompi", null, filled = false) { vm.stopUninstall() }
+        GoldButton("Interrompi", null, filled = false) { vm.stopUninstall() }
     }
 }
 
@@ -406,12 +335,7 @@ private fun UninstallProgress(vm: MainViewModel, run: app.declutty.UninstallRun)
 private fun UninstallDone(run: app.declutty.UninstallRun, onClose: () -> Unit) {
     val freed = run.removed.sumOf { it.size }
     Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Burst(Modifier.size(180.dp)) {
-            Box(
-                Modifier.size(96.dp).clip(CircleShape).background(Brush.linearGradient(listOf(DF.Primary, DF.PrimaryStrong))),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.AutoAwesome, null, tint = DF.OnPrimary, modifier = Modifier.size(46.dp)) }
-        }
+        Burst(Icons.Rounded.AutoAwesome)
         Spacer(Modifier.height(18.dp))
         Text(
             if (run.removed.isEmpty()) "Nessuna app rimossa" else "Più leggero!",
@@ -424,22 +348,20 @@ private fun UninstallDone(run: app.declutty.UninstallRun, onClose: () -> Unit) {
             style = MaterialTheme.typography.bodyLarge, color = DF.Muted, textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(28.dp))
-        MintButton("Fatto", null, onClick = onClose)
+        GoldButton("Fatto", null, onClick = onClose)
     }
 }
 
-/** Scintille che esplodono dal centro una volta sola. */
+/** Medaglione d'oro con [icon] che compare con un rimbalzo, mentre le scintille esplodono dal centro una volta sola. */
 @Composable
-internal fun Burst(modifier: Modifier, content: @Composable () -> Unit) {
+internal fun Burst(icon: ImageVector) {
     val p = remember { Animatable(0f) }
     val pop = remember { Animatable(0.3f) }
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.coroutineScope {
-            launch { p.animateTo(1f, tween(1100, easing = Motion.Reveal)) }
-            launch { pop.animateTo(1f, spring(0.4f, 300f)) }
-        }
+        launch { p.animateTo(1f, tween(1100, easing = Motion.Reveal)) }
+        launch { pop.animateTo(1f, spring(0.4f, 300f)) }
     }
-    Box(modifier, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(180.dp).breathingGlow(), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val c = Offset(size.width / 2, size.height / 2)
             for (i in 0 until 14) {
@@ -449,6 +371,10 @@ internal fun Burst(modifier: Modifier, content: @Composable () -> Unit) {
                 drawCircle((if (i % 3 == 0) DF.Secondary else DF.Primary).copy(alpha = 1f - p.value), (if (i % 2 == 0) 5f else 3.5f) * density, pos)
             }
         }
-        Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { content() }
+        Box(
+            Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }.size(96.dp).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(DF.Primary, DF.PrimaryStrong))),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = DF.OnPrimary, modifier = Modifier.size(46.dp)) }
     }
 }

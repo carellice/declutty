@@ -4,9 +4,6 @@ import android.Manifest
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -52,17 +48,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.declutty.MainViewModel
 import app.declutty.data.ContactItem
 import app.declutty.ui.theme.DF
-import app.declutty.ui.theme.Skeu
-import app.declutty.ui.theme.Metro
 
 private enum class ContactFilter(val label: String) { ALL("Tutti"), DUPLICATES("Duplicati"), NO_NUMBER("Senza numero"), NO_NAME("Senza nome") }
 
@@ -73,31 +65,14 @@ fun ContactsScreen(vm: MainViewModel) {
     }
     val contacts = vm.contacts
     if (contacts == null && !vm.contactsLoading) {
-        PermissionIntro { permission.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)) }
+        PermissionIntro(
+            Icons.Rounded.ContactPhone, listOf("Fai ordine", "in rubrica"), "ordine",
+            "Trova i doppioni, unisci chi è la stessa persona ed elimina in un colpo i contatti che non ti servono più. I contatti non lasciano mai il telefono.",
+            "Consenti accesso ai contatti",
+        ) { permission.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)) }
         return
     }
     ContactsList(vm, contacts.orEmpty())
-}
-
-@Composable
-private fun PermissionIntro(onGrant: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 32.dp).padding(bottom = TabBarSpace),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Box(Modifier.reveal(0).size(110.dp).clip(CircleShape).background(DF.Primary.copy(alpha = 0.12f)).border(1.dp, DF.LineStrong, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.People, null, tint = DF.Primary, modifier = Modifier.size(52.dp))
-        }
-        Spacer(Modifier.height(24.dp))
-        Text("Fai ordine in rubrica", Modifier.reveal(1), style = MaterialTheme.typography.displaySmall, color = DF.Text, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Trova i doppioni, unisci chi è la stessa persona ed elimina in un colpo i contatti che non ti servono più. I contatti non lasciano mai il telefono.",
-            Modifier.reveal(2), style = MaterialTheme.typography.bodyLarge, color = DF.Muted, textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(28.dp))
-        MintButton("Consenti accesso ai contatti", Icons.Rounded.ContactPhone, Modifier.reveal(3), onClick = onGrant)
-    }
 }
 
 @Composable
@@ -162,7 +137,7 @@ private fun ContactsList(vm: MainViewModel, contacts: List<ContactItem>) {
                 filter == ContactFilter.DUPLICATES && groups.isEmpty() -> item { EmptyState("Nessun doppione", "La tua rubrica è già in ordine.") }
                 filter == ContactFilter.DUPLICATES -> {
                     item {
-                        MintButton(
+                        GoldButton(
                             "Unisci tutti (${plural(groups.size, "gruppo", "gruppi")})", Icons.Rounded.CallMerge,
                             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                         ) { confirmMerge = groups.map { g -> g.map { it.id }.toSet() } }
@@ -188,7 +163,7 @@ private fun ContactsList(vm: MainViewModel, contacts: List<ContactItem>) {
             onClear = { selected = emptySet() },
         ) {
             if (live.size >= 2) BarAction(Icons.Rounded.CallMerge, "Unisci") { confirmMerge = listOf(live) }
-            MintButton("Elimina", Icons.Rounded.DeleteSweep, danger = true) { confirmDelete = true }
+            GoldButton("Elimina", Icons.Rounded.DeleteSweep, accent = DF.Error, dense = true) { confirmDelete = true }
         }
     }
 
@@ -213,22 +188,19 @@ private fun ContactsList(vm: MainViewModel, contacts: List<ContactItem>) {
 private fun ContactAvatar(vm: MainViewModel, c: ContactItem, size: Dp) {
     val photo = c.photo
     if (photo != null) AsyncBitmap(photo, null, size, corner = size / 2, fallback = c.name) { vm.contactsRepo.photo(photo) }
-    else Box(Modifier.size(size).clip(CircleShape)) { Monogram(c.name, size) }
+    else Box(Modifier.size(size).clip(CircleShape).border(1.dp, DF.Line, CircleShape)) { Monogram(c.name, size) }
 }
 
 @Composable
 private fun ContactRow(vm: MainViewModel, c: ContactItem, selected: Boolean, index: Int, modifier: Modifier, onLongClick: () -> Unit, onClick: () -> Unit) {
-    val bg by animateColorAsState(if (selected) DF.Primary.copy(alpha = 0.12f) else Color.Transparent, tween(240), label = "bg")
-    val border by animateColorAsState(if (selected && app.declutty.ui.theme.Nd.on) DF.LineStrong else if (selected) DF.Primary.copy(alpha = 0.4f) else Color.Transparent, tween(240), label = "border")
-    val shape = rounded(22.dp)
     Row(
         modifier.reveal(index).fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
             .pressScale(0.97f, onLongClick, onClick)
-            .then(if (Skeu.on && selected) Modifier.leatherPanel(shape, DF.Primary.copy(alpha = 0.5f)) else if (Metro.on) Modifier.background(bg) else Modifier.clip(shape).background(bg).border(1.dp, border, shape))
+            .rowSelection(selected)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ContactAvatar(vm, c, 46.dp)
+        ContactAvatar(vm, c, 48.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -263,7 +235,7 @@ private fun DuplicateCard(vm: MainViewModel, group: List<ContactItem>, modifier:
                     Text(group.first().name, style = MaterialTheme.typography.titleMedium, color = DF.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(plural(group.size, "contatto simile", "contatti simili"), style = MaterialTheme.typography.bodySmall, color = DF.Muted)
                 }
-                MintButton("Unisci", Icons.Rounded.CallMerge, onClick = onMerge)
+                GoldButton("Unisci", Icons.Rounded.CallMerge, dense = true, onClick = onMerge)
             }
             Spacer(Modifier.height(12.dp))
             group.forEach { c ->
